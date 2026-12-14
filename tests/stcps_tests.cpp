@@ -1,94 +1,117 @@
-#include <catch2/catch_test_macros.hpp>
+#define CATCH_CONFIG_MAIN
+
+#include <catch2/catch.hpp>
 #include "server.h"
-#include <iostream>
-#include <sstream>
+#include <unistd.h>
 
-TEST_CASE ("Test Correct # of Args") {
-	SECTION("Exit Code") {
-		CHECK(main() == -1);
-		CHECK(main(42 == 0);
-	}
+TEST_CASE ("Test Correct # and type of Args") {
+	std::string error;
+	ServerConfig config{};
 
-	SECTION("Output Message on Error") {
-		std::ostringstream output;
-		auto* original = std::cout.rdbuf(output.rdbuf());
+	char* argv[] = {nullptr};
+	CHECK(parse_config(0, argv, config, error) == false);
+	CHECK(error == "Usage: must include port # and optional backlog length");
 
-		main();
+	char backlog[] = "100";
+	char* argv1[] = {backlog};
+	CHECK(parse_config(1, argv1, config, error) == true);
 
-		std::cout.rdbuf(original); // restore cout
-		CHECK(output.str() == "Usage: must include port # and optional backlog length");
+	char port[] = "42";
+	char* argv2[] = {backlog, port};
+	CHECK(parse_config(2, argv2, config, error) == true);
 
-		//output.str(""); // clear captured text
-		//output.clear(); // clear stream state flags, if any
+	char bad_backlog[] = "-100";
+	char* argv3[] = {bad_backlog, port};
+	CHECK(parse_config(2, argv3, config, error) == false);
+	CHECK(error == "backlog must be positive");
 
-	}	
-
-	SECTION("Error Message") {
-		std::ostringstream output;
-		auto* original = std::cerr.rdbuf(output.rdbuf()):
-		
-		main();
-
-		std::cerr.rdbuf(original); // restore cerr
-		CHECK(output.str() == "Incorrect number of arguments were provided");
-	}
-}
-
-TEST_CASE ("Test Port # is Valid") {
-	SECTION("Exit Codes") {
-		CHECK(main(-1, 100) == -1);
-		CHECK(main(8080, 100) == 0);
-	}
-
-	SECTION("Output Message When Error") {
-		std::ostringstream output;
-		auto* original = std::cout.rdbuf(output.rdbuf());
-
-		main(-1, 100);
-
-		std::cout.rdbuf(original); // restore cout
-		CHECK(output.str() == "port must be between 0 and 65535");
-	}
-
-	SECTION("Error Message") {
-		std::ostringstream output;
-		auto* original = std::cerr.rdbuf(output.rdbuf());
-
-		main(-1, 100);
-
-		std::cerr.rdbuf(original); // restore cerr
-		CHECK(output.str() == "");
-	}
+	char bad_port[] = "-2";
+	char* argv4[] = {backlog, bad_port};
+	CHECK(parse_config(2, argv4, config, error) == false);
+	CHECK(error == "port must be between 0 and 65535");
 }
 
 TEST_CASE ("Test socket was initialized correctly") {
-
+	CHECK(create_server_socket() == 0);
 }
 
 TEST_CASE ("Test socket was bound correctly") {
+	std::string error;
 
+	REQUIRE_FALSE(bind_server_socket(-1, 8080, error));
+	REQUIRE_FALSE(error.empty());
+	REQUIRE(error == "EBADF");
+	
+	int fd = create_server_socket();
+	CHECK(bind_server_socket(fd, 8080, error));
+
+	close(fd);
 }
 
 TEST_CASE ("Test socket is listening") {
+	std::string error;
 
+	REQUIRE_FALSE(listen_on_socket(-1, 100, error));
+	REQUIRE_FALSE(error.empty());
+	REQUIRE(error == "EBADF");
+
+	int fd = create_server_socket();
+	bind_server_socket(fd, 8080, error);
+	CHECK(listen_on_socket(fd, 100, error));
+	close(fd);
 }
 
 TEST_CASE ("Test socket accepted client") {
+	std::string error;
+	
+	REQUIRE_FALSE(accept_client(-1, error));
+	REQUIRE_FALSE(error.empty());
+	REQUIRE(error == "EBADF");
 
+	int fd = create_server_socket();
+	bind_server_socket(fd, 8080, error);
+	int client_fd = accept_client(fd, error);
+	REQUIRE(client_fd != -1);
+	REQUIRE(error.empty());
+	
+	close(client_fd);
+	close(fd);
 }
 
 TEST_CASE ("Test socket received message") {
+	std::string message = "test_message";
+	std::string error;
 
+	REQUIRE_FALSE(receive_message(-1, message, error));
+	REQUIRE_FALSE(error.empty());
+	REQUIRE(error == "EBADF");
+
+	int fd = create_server_socket();
+	bind_server_socket(fd, 8080, error);
+	int client_fd = accept_client(fd, error);
+	REQUIRE(receive_message(client_fd, message, error));
+
+	close(client_fd);
+	close(fd);
 }
 
-TEST_CASE ("Test socket parsed message correctly") {
+TEST_CASE ("Test socket responds correctly") {
+	std::string response = "test_response";
+	std::string error;
 
-}
+	REQUIRE_FALSE(send_response(-1, response, error));
+	REQUIRE_FALSE(error.empty());
+	REQUIRE(error == "EBADF");
 
-TEST_CASE ("Test socket creates response correctly") {
+	int fd = create_server_socket();
+	bind_server_socket(fd, 8080, error);
+	int client_fd = accept_client(fd, error);
+	REQUIRE_FALSE(send_response(client_fd, "", error));
+	REQUIRE_FALSE(error.empty());
+	REQUIRE(error == "Connection closed while sending");
 
-}
+	REQUIRE(send_response(client_fd, response, error));
 
-TEST_CASE ("Test socket responses correctly") {
-
+	close(client_fd);
+	close(fd);
 }

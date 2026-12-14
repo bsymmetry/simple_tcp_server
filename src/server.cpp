@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 bool parse_config(int argc, char* argv[], ServerConfig& config,
-		  std::string& errno) {
+		  std::string& error) {
 	config = {SOMAXCONN, 0}; // Default backlog and port
 
 	try {
@@ -45,7 +45,7 @@ int create_server_socket() {
 	return socket(AF_INET, SOCK_STREAM, 0);
 }
 
-bool bind_server_socket(int fd, std:uint16_t port, std::string& error) {
+bool bind_server_socket(int fd, std::uint16_t port, std::string& error) {
 	sockaddr_in addr{};
 	addr.sin_family = AF_INET;
 	addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -68,14 +68,14 @@ bool listen_on_socket(int fd, int backlog, std::string& error) {
 	return true;
 }
 
-int accept_client(int server_fd, std::string&error) {
-	int client_fd = accept(fd, nullptr, nullptr);
+int accept_client(int server_fd, std::string& error) {
+	int client_fd = accept(server_fd, nullptr, nullptr);
 	if (client_fd == -1) {
 		error = std::strerror(errno);
-		return false;
+		return -1;
 	}
 
-	return true;
+	return client_fd;
 }
 
 // Reads one message, up to 100 bytes. This assumes the client sends
@@ -89,16 +89,16 @@ bool receive_message(int client_fd, std::string& message, std::string& error) {
 		return false;
 	}
 
-	message.assign(buffer, static_cast<std::ssize_t>(count));
+	message.assign(buffer, static_cast<std::size_t>(count));
 	return true;
 }
 
-bool send_response(int client_fd, const std::string& response) {
-	std::ssize_t sent = 0;
+bool send_response(int client_fd, const std::string& response, std::string& error) {
+	std::size_t sent = 0;
 	
 	while (sent < response.size()) {
 		const ssize_t count = 
-			write(client_fd, response.data + sent, response.size() - sent);
+			write(client_fd, response.data() + sent, response.size() - sent);
 		
 		if (count == -1) {
 			if (errno == EINTR) {
@@ -113,7 +113,7 @@ bool send_response(int client_fd, const std::string& response) {
 			return false;
 		}
 
-		sent += static_cast<std::ssize_t>(count);
+		sent += static_cast<std::size_t>(count);
 
 	}
 
@@ -121,7 +121,7 @@ bool send_response(int client_fd, const std::string& response) {
 }
 
 
-int main(int argc, char* argv[]) {
+int server(int argc, char* argv[]) {
 	ServerConfig config{};
 	std::string error;
 
@@ -161,11 +161,14 @@ int main(int argc, char* argv[]) {
 		} else {
 			const std::string response = message;
 			if (!send_response(client_fd, response, error)) {
-				std::cerr << "Failed tow rite to client" << error '\n';
+				std::cerr << "Failed to write to client" << error << '\n';
 			}
 		}
 
 		close(client_fd);
+		close(server_fd);
 	}
+
+	return EXIT_SUCCESS;
 }
 			
