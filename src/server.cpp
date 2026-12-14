@@ -121,7 +121,7 @@ bool send_response(int client_fd, const std::string& response) {
 }
 
 
-int server(int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
 	ServerConfig config{};
 	std::string error;
 

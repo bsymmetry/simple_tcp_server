@@ -52,7 +52,7 @@ TEST_CASE ("Test Port # is Valid") {
 
 	SECTION("Error Message") {
 		std::ostringstream output;
-		auto* original = std::cerr.rdbuf(output.rdbuf()):
+		auto* original = std::cerr.rdbuf(output.rdbuf());
 
 		main(-1, 100);
 
