@@ -166,8 +166,9 @@ int server(int argc, char* argv[]) {
 		}
 
 		close(client_fd);
-		close(server_fd);
 	}
+
+	close(server_fd);
 
 	return EXIT_SUCCESS;
 }
